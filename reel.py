@@ -51,7 +51,7 @@ AR = dict(direction="rtl", language="ar")
 EN = dict(direction="ltr", language="en")
 
 # Reels UI covers the top ~200px and bottom ~380px; keep text inside this band.
-PANEL = (70, 330, W - 70, H - 400)
+PANEL = (70, 430, W - 70, H - 400)
 TEXT_W = PANEL[2] - PANEL[0] - 100
 
 
@@ -116,6 +116,32 @@ def ornament(d: ImageDraw.ImageDraw, cx: int, cy: int, half: int, color=GOLD):
 
 def spaced(text: str) -> str:
     return " ".join(text)            # simple letter-spacing for small caps labels
+
+
+def topic_heading(layer: Image.Image, topic: str, cx: int, cy: int, max_w: int,
+                  size: int = 74, min_size: int = 50, max_lines: int = 2,
+                  bottom: int | None = None, with_ornament: bool = True):
+    """Big gold series title, auto-sized to fit in max_lines.
+    Centred on cy, or (if bottom is given) placed so its last line ends at bottom."""
+    while True:
+        f = font(F_HEADLINE, size)
+        lines = wrap(topic, f, max_w)
+        if len(lines) <= max_lines or size <= min_size:
+            break
+        size -= 4
+    if len(lines) == 1 and size > 64:
+        f = font(F_HEADLINE, size)
+    lh = round(f.size * 1.12)
+    if bottom is not None:
+        cy = bottom - f.size * 0.5 - (len(lines) - 1) * lh / 2
+    y = cy - (len(lines) - 1) * lh / 2
+    for line in lines:
+        gold_text(layer, (cx, round(y)), line, f)
+        y += lh
+    oy = round(y - lh / 2 + f.size * 0.62)
+    if with_ornament:
+        ornament(ImageDraw.Draw(layer), cx, oy, 110)
+    return oy
 
 
 def brand_mark(layer: Image.Image, cx: int, cy: int, logo_size: int = 76, text_size: int = 30):
@@ -197,15 +223,9 @@ def base_layer(ayah: Ayah, topic: str, theme: str, reciter: str, handle: str,
     img.alpha_composite(panel)
     cx = W // 2
 
-    # topic pill above the panel
-    f_pill = font(F_UI, 24)
-    label = spaced(topic.upper())
-    if f_pill.getlength(label) > W - 260:
-        label = topic.upper()
-    tw = f_pill.getlength(label)
-    d.rounded_rectangle([cx - tw / 2 - 30, 240, cx + tw / 2 + 30, 292], radius=26,
-                        fill=(0, 0, 0, 130), outline=(*GOLD, 200), width=2)
-    d.text((cx, 266), label, font=f_pill, fill=GOLD, anchor="mm", **EN)
+    # topic title above the panel: large gold heading with glow
+    topic_heading(img, topic, cx, 0, max_w=W - 150, size=72, bottom=PANEL[1] - 48,
+                  with_ornament=False)
 
     # headline + surah name inside the panel
     y = PANEL[1] + 62
@@ -280,21 +300,22 @@ def thumbnail(bg: Path, ayah: Ayah, topic: str, topic_arabic: str, theme: str,
     d = ImageDraw.Draw(img)
     cx = W // 2
 
-    # series label + part
-    f_lab = font(F_UI, 30)
-    label = topic.upper()
-    tw = f_lab.getlength(label)
-    d.rounded_rectangle([cx - tw / 2 - 34, 330, cx + tw / 2 + 34, 392], radius=31, fill=(*GOLD, 235))
-    d.text((cx, 361), label, font=f_lab, fill=(25, 20, 10), anchor="mm", **EN)
+    # series title, large and gold
+    oy = topic_heading(img, topic, cx, 330, max_w=W - 140, size=82, min_size=56)
     if part:
-        d.text((cx, 432), part.upper(), font=font(F_UI, 28), fill=WHITE, anchor="mm", **EN)
+        f_part = font(F_UI, 26)
+        tw = f_part.getlength(part.upper())
+        d = ImageDraw.Draw(img)
+        d.rounded_rectangle([cx - tw / 2 - 26, oy + 30, cx + tw / 2 + 26, oy + 78], radius=24,
+                            fill=(*GOLD, 235))
+        d.text((cx, oy + 54), part.upper(), font=f_part, fill=(25, 20, 10), anchor="mm", **EN)
 
     # big Arabic calligraphy of the topic (or the surah name)
     word = topic_arabic or ayah.surah_name_ar
     size = 230
     while size > 110 and font(F_ARABIC_TITLE, size).getlength(word, **AR) > W - 160:
         size -= 10
-    gold_text(img, (cx, 690), word, font(F_ARABIC_TITLE, size), AR)
+    gold_text(img, (cx, 720), word, font(F_ARABIC_TITLE, size), AR)
 
     # headline, last word in gold
     f_head = font(F_HEADLINE, 92)
