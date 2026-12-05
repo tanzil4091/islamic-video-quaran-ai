@@ -164,3 +164,24 @@ def get_audio(ref: str | int, reciter: str = DEFAULT_RECITER, timeout: int = 60)
         except Exception as e:      # try the next mirror
             last_err = e
     raise RuntimeError(f"Could not download recitation for {ref} ({reciter}): {last_err}")
+
+
+# ---------------------------------------------------------------- whole-Quran index
+
+def load_edition(edition: str = DEFAULT_ENGLISH_EDITION, timeout: int = 120) -> dict[str, str]:
+    """Return {'2:255': text, ...} for a whole edition (downloaded once, cached).
+    Used to validate references and to show real translations to the topic AI."""
+    CACHE_DIR.mkdir(exist_ok=True)
+    cache_file = CACHE_DIR / f"edition__{edition}.json"
+    if cache_file.exists():
+        return json.loads(cache_file.read_text(encoding="utf-8"))
+    resp = requests.get(f"{API}/quran/{edition}", timeout=timeout)
+    resp.raise_for_status()
+    index = {
+        f"{s['number']}:{a['numberInSurah']}": a["text"].strip()
+        for s in resp.json()["data"]["surahs"] for a in s["ayahs"]
+    }
+    if len(index) != TOTAL_AYAHS:
+        raise RuntimeError(f"Edition {edition} has {len(index)} ayahs, expected {TOTAL_AYAHS}")
+    cache_file.write_text(json.dumps(index, ensure_ascii=False), encoding="utf-8")
+    return index

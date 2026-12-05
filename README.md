@@ -1,18 +1,27 @@
 # islamic-video-quaran-ai
 
-A Quran content agent for a Facebook page. It makes:
+An AI agent for a Quran Reels page. **Tell it a topic, and it does the rest:**
 
-- **Recitation videos** (1080×1920, for Reels): a real qari's recitation, the Arabic
-  (Uthmani) text and the English translation on screen.
-- **Daily ayah images** (1080×1350): Arabic + English (or Bangla) translation.
+```bash
+python agent.py run "patience" --handle "@YourPage"
+```
 
-Each one comes with a ready-to-post caption.
+1. **Finds the ayahs.** Claude suggests references and search words for the topic. Every
+   reference is checked against the verified Quran text, then Claude reads the *real*
+   translation of each candidate and keeps only the ones clearly about the topic.
+   The AI never writes Quran text.
+2. **Makes a reel per ayah** (1080×1920): background photo matched to the ayah's meaning
+   with a slow zoom, glass panel, Amiri Quran Arabic, Playfair/Lora English, animated
+   text and a gold progress bar, plus the full recitation by a real qari.
+   - Under 18 seconds? The recitation is repeated until it reaches 18 s.
+   - Long ayah? Kept in full, never cut. Text too long for one screen is shown as
+     pages timed to the recitation.
+3. **Makes a thumbnail per reel:** the topic in Arabic calligraphy, the ayah's
+   headline and its reference, on the same background.
+4. **Posts to Facebook Reels** with the thumbnail, one or a few at a time.
 
-Every word of Quran text comes from a verified source
-([AlQuran.cloud](https://alquran.cloud/api), which serves the Tanzil-verified text and
-published translations). The recitation is a **real recording** by a recognised qari, not
-an AI voice, so tajweed and pronunciation are correct. The AI only writes the code and
-does the layout.
+Text and translation come from [AlQuran.cloud](https://alquran.cloud/api) (Tanzil-verified
+text, Saheeh International translation). Recitations are real recordings.
 
 ## Setup
 
@@ -34,7 +43,46 @@ python -c "from PIL import features; print(features.check('raqm'))"   # must pri
 If it prints `False`, install libraqm (`brew install libraqm` on macOS,
 `sudo apt install libraqm0` on Ubuntu/Debian) and reinstall Pillow.
 
-## Make a recitation video
+## Keys
+
+Copy `.env.example` to `.env` and fill in:
+
+| Key | What for | Where |
+|---|---|---|
+| `ANTHROPIC_API_KEY` | topic research | console.anthropic.com |
+| `PEXELS_API_KEY` | background photos (optional) | pexels.com/api (free) |
+| `FB_PAGE_ID`, `FB_PAGE_TOKEN` | posting | developers.facebook.com, Page token with `pages_manage_posts`, `pages_read_engagement`, `pages_show_list` |
+
+Without a Pexels key the agent uses generated Islamic geometric backgrounds. You can also
+drop your own photos into `backgrounds/<topic-slug>/` or `backgrounds/`.
+
+## The agent
+
+```bash
+python agent.py run "patience" --handle "@YourPage"     # research + build every reel
+python agent.py run "rights of parents" --max 20        # cap the number of ayahs
+python agent.py status patience                         # what is built / posted
+python agent.py post patience --count 1                 # preview the next reel
+python agent.py post patience --count 1 --yes           # publish it
+python agent.py run "patience" --post 1 --yes           # build, then publish one
+```
+
+- Research is saved to `topics/<slug>.json`. **Open it and check it**: remove ayahs you
+  don't want, edit headlines (`theme`) or photo searches (`bg`). Re-running `run` uses
+  your edited file; add `--refresh` to research again.
+- Output goes to `output/<slug>/`: `NN_S_A.mp4`, `NN_S_A_thumb.jpg`, `NN_S_A.txt`
+  (caption) and `manifest.json` (lengths, status, what's posted). Re-running skips reels
+  already built.
+- `post` only publishes reels not posted yet, in order. Post one or two a day (for example
+  with cron: `0 18 * * * cd /path && .venv/bin/python agent.py post patience --yes`)
+  rather than all at once.
+- Other options: `--reciter ar.husary`, `--min-seconds 20`, `--only 2:153 2:155`, `--force`.
+
+## Older single-purpose scripts
+
+The scripts below still work for one-off images and videos.
+
+### Make a recitation video
 
 ```bash
 python make_ayah_video.py --ayah 2:255                       # Ayat al-Kursi
@@ -50,7 +98,7 @@ Each ayah gets its own slide, timed to the recitation, with fades between them.
 Reciters: Mishary Alafasy (default), Abdul Basit, Al-Husary, Al-Minshawi, Maher
 Al-Muaiqly, As-Sudais. Any alquran.cloud audio edition id works with `--reciter`.
 
-## Topic series: one short video per ayah
+### Topic series (fixed list)
 
 Make a whole series on a topic, one ayah per video, sized for Reels monetization
 (18–30 seconds by default):
@@ -83,7 +131,7 @@ New finds are added with theme `REVIEW` and are not built until you replace that
 a headline (or delete them). Copy the file to start another topic, e.g.
 `topics/patience.json`.
 
-## Make an image
+### Make an image
 
 ```bash
 python make_ayah_image.py --ayah 2:255                         # English (default)
@@ -95,7 +143,7 @@ python make_ayah_image.py --list-translations en
 `--daily` starts at 1:1 on `--start-date` (default 2026-12-05) and moves one ayah per day.
 Ayahs too long for one frame (for example 2:282) stop with a clear message.
 
-## Post to Facebook
+### Post to Facebook (images and plain videos)
 
 1. Create an app at developers.facebook.com and get a **Page access token** with
    `pages_manage_posts`.
@@ -114,6 +162,11 @@ Nothing is posted without `--yes`. Have someone knowledgeable check each post fi
 
 | File | What it does |
 |---|---|
+| `agent.py` | The agent: research, build, post, status |
+| `topic_research.py` | Claude + verified index: topic to checked ayah list |
+| `reel.py` | Animated reel renderer and thumbnails |
+| `backgrounds.py` | Pexels photos, your photos, or generated patterns |
+| `fb_reels.py` | Facebook Reels upload with thumbnail, posting queue |
 | `quran_source.py` | Fetches and caches verified text, translations and recitation audio |
 | `make_ayah_video.py` | Builds the recitation video with ffmpeg |
 | `make_topic_videos.py` | Builds a topic series, one 18–30s video per ayah |
@@ -121,9 +174,9 @@ Nothing is posted without `--yes`. Have someone knowledgeable check each post fi
 | `topics/business.json` | The business & trade ayah list |
 | `make_ayah_image.py` | Renders image frames and captions |
 | `post_to_facebook.py` | Publishes images or videos to your Page through the Graph API |
-| `fonts/` | Noto Naskh Arabic, Noto Sans, Noto Sans Bengali (SIL Open Font License, `fonts/OFL.txt`) |
+| `fonts/` | Amiri Quran, Reem Kufi, Playfair Display, Lora, Poppins, Noto (all SIL Open Font License) |
 
 ## Next steps
 
 - Highlight each word as it is recited (word-timing data from Quran.com).
-- Schedule: run `--daily` from cron or GitHub Actions, posting only after review.
+- Add Instagram Reels posting with the same files.
