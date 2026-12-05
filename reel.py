@@ -29,7 +29,7 @@ FONTS = ROOT / "fonts"
 F_ARABIC = FONTS / "AmiriQuran-Regular.ttf"
 F_ARABIC_TITLE = FONTS / "ReemKufi-Bold.ttf"
 F_HEADLINE = FONTS / "PlayfairDisplay-Bold.ttf"
-F_TRANSLATION = FONTS / "Lora-Italic.ttf"
+F_TRANSLATION = FONTS / "OpenSans-Medium.ttf"   # clear, upright, easy on phones
 F_UI = FONTS / "Poppins-SemiBold.ttf"
 F_UI_MED = FONTS / "Poppins-Medium.ttf"
 
@@ -186,7 +186,7 @@ def _chunks(words: list[str], k: int) -> list[str]:
 def _height(ar: str, tr: str, ar_size: int, tr_size: int) -> int:
     ar_lines = wrap(ar, font(F_ARABIC, ar_size), TEXT_W, AR)
     tr_lines = wrap(f"“{tr}”", font(F_TRANSLATION, tr_size), TEXT_W)
-    return len(ar_lines) * round(ar_size * 1.9) + 80 + len(tr_lines) * round(tr_size * 1.45)
+    return len(ar_lines) * round(ar_size * 1.9) + 80 + len(tr_lines) * round(tr_size * 1.5)
 
 
 def plan_layout(ayah: Ayah, body_top: int, body_bottom: int) -> Layout:
@@ -197,7 +197,7 @@ def plan_layout(ayah: Ayah, body_top: int, body_bottom: int) -> Layout:
             break
         ar_parts, tr_parts = _chunks(ar_words, k), _chunks(tr_words, k)
         for ar_size in range(88, 51, -4):
-            tr_size = max(34, round(ar_size * 0.52))
+            tr_size = max(32, round(ar_size * 0.48))
             if all(_height(a, t, ar_size, tr_size) <= box_h for a, t in zip(ar_parts, tr_parts)):
                 total = sum(len(a) for a in ar_parts) or 1
                 pages = [Page(a, t, len(a) / total) for a, t in zip(ar_parts, tr_parts)]
@@ -269,7 +269,7 @@ def page_layer(page: Page, lay: Layout) -> Image.Image:
     f_ar, f_tr = font(F_ARABIC, lay.ar_size), font(F_TRANSLATION, lay.tr_size)
     ar_lines = wrap(page.arabic, f_ar, TEXT_W, AR)
     tr_lines = wrap(f"“{page.translation}”", f_tr, TEXT_W)
-    ar_lh, tr_lh = round(lay.ar_size * 1.9), round(lay.tr_size * 1.45)
+    ar_lh, tr_lh = round(lay.ar_size * 1.9), round(lay.tr_size * 1.5)
     total = len(ar_lines) * ar_lh + 80 + len(tr_lines) * tr_lh
     y = lay.body_top + (lay.body_bottom - lay.body_top - total) // 2
     for line in ar_lines:

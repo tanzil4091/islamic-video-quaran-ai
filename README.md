@@ -11,7 +11,7 @@ python agent.py run "patience" --handle "@YourPage"
    translation of each candidate and keeps only the ones clearly about the topic.
    The AI never writes Quran text.
 2. **Makes a reel per ayah** (1080×1920): background photo matched to the ayah's meaning
-   with a slow zoom, glass panel, Amiri Quran Arabic, Playfair/Lora English, animated
+   with a slow zoom, glass panel, Amiri Quran Arabic, Playfair headings, Open Sans translation, animated
    text and a gold progress bar, plus the full recitation by a real qari.
    - Under 18 seconds? The recitation is repeated until it reaches 18 s.
    - Long ayah? Kept in full, never cut. Text too long for one screen is shown as
@@ -183,7 +183,7 @@ Nothing is posted without `--yes`. Have someone knowledgeable check each post fi
 | `topics/business.json` | The business & trade ayah list |
 | `make_ayah_image.py` | Renders image frames and captions |
 | `post_to_facebook.py` | Publishes images or videos to your Page through the Graph API |
-| `fonts/` | Amiri Quran, Reem Kufi, Playfair Display, Lora, Poppins, Noto (all SIL Open Font License) |
+| `fonts/` | Amiri Quran, Reem Kufi, Playfair Display, Open Sans, Lora, Poppins, Noto (all SIL Open Font License) |
 
 ## Next steps
 
