@@ -123,3 +123,44 @@ def list_editions(language: str = "bn") -> list[dict]:
     resp = requests.get(f"{API}/edition", params={"language": language, "type": "translation"}, timeout=30)
     resp.raise_for_status()
     return resp.json()["data"]
+
+
+# ---------------------------------------------------------------- recitation audio
+
+# Real recorded recitations by recognised qaris (alquran.cloud audio editions).
+RECITERS = {
+    "ar.alafasy": "Mishary Rashid Alafasy",
+    "ar.abdulbasitmurattal": "Abdul Basit (Murattal)",
+    "ar.husary": "Mahmoud Khalil Al-Husary",
+    "ar.minshawi": "Mohamed Siddiq Al-Minshawi",
+    "ar.mahermuaiqly": "Maher Al-Muaiqly",
+    "ar.abdurrahmaansudais": "Abdurrahmaan As-Sudais",
+}
+DEFAULT_RECITER = "ar.alafasy"
+
+
+def get_audio(ref: str | int, reciter: str = DEFAULT_RECITER, timeout: int = 60) -> Path:
+    """Download (once) the recitation MP3 for one ayah and return its path."""
+    ref = _parse_ref(ref)
+    audio_dir = CACHE_DIR / "audio" / reciter
+    audio_dir.mkdir(parents=True, exist_ok=True)
+    out = audio_dir / f"{ref.replace(':', '_')}.mp3"
+    if out.exists() and out.stat().st_size > 0:
+        return out
+
+    resp = requests.get(f"{API}/ayah/{ref}/{reciter}", timeout=timeout)
+    resp.raise_for_status()
+    data = resp.json()["data"]
+    urls = [data.get("audio")] + list(data.get("audioSecondary") or [])
+    last_err = None
+    for url in filter(None, urls):
+        try:
+            r = requests.get(url, timeout=timeout)
+            r.raise_for_status()
+            if len(r.content) < 1000:
+                raise RuntimeError("audio file looks empty")
+            out.write_bytes(r.content)
+            return out
+        except Exception as e:      # try the next mirror
+            last_err = e
+    raise RuntimeError(f"Could not download recitation for {ref} ({reciter}): {last_err}")
