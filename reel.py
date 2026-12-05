@@ -46,12 +46,14 @@ CREAM = (245, 236, 215)
 MUTED = (215, 215, 205)
 
 BRAND = os.environ.get("BRAND_NAME", "Tanzil Ansary")
+# Hook line shown above the topic title. Set HOOK_TEXT="" in .env to turn it off.
+HOOK = os.environ.get("HOOK_TEXT", "Do you know what Allah said?")
 
 AR = dict(direction="rtl", language="ar")
 EN = dict(direction="ltr", language="en")
 
 # Reels UI covers the top ~200px and bottom ~380px; keep text inside this band.
-PANEL = (70, 430, W - 70, H - 400)
+PANEL = (70, 470, W - 70, H - 400)
 TEXT_W = PANEL[2] - PANEL[0] - 100
 
 
@@ -141,7 +143,28 @@ def topic_heading(layer: Image.Image, topic: str, cx: int, cy: int, max_w: int,
     oy = round(y - lh / 2 + f.size * 0.62)
     if with_ornament:
         ornament(ImageDraw.Draw(layer), cx, oy, 110)
+    topic_heading.top = round(cy - (len(lines) - 1) * lh / 2 - f.size * 0.6)
     return oy
+
+
+def hook_line(layer: Image.Image, text: str, cx: int, cy: int, size: int = 42):
+    """Attention line like "Do you know what Allah said?" with "Allah" in gold."""
+    if not text:
+        return
+    f = font(F_UI, size)
+    while f.getlength(text) > W - 140 and size > 28:
+        size -= 2
+        f = font(F_UI, size)
+    parts = text.split("Allah")
+    total = f.getlength(text)
+    x = cx - total / 2
+    for i, chunk in enumerate(parts):
+        if chunk:
+            shadowed_text(layer, (x, cy), chunk, f, WHITE, anchor="lm", blur=5)
+            x += f.getlength(chunk)
+        if i < len(parts) - 1:
+            gold_text(layer, (x, cy), "Allah", f, anchor="lm", glow=False)
+            x += f.getlength("Allah")
 
 
 def brand_mark(layer: Image.Image, cx: int, cy: int, logo_size: int = 76, text_size: int = 30):
@@ -224,8 +247,9 @@ def base_layer(ayah: Ayah, topic: str, theme: str, reciter: str, handle: str,
     cx = W // 2
 
     # topic title above the panel: large gold heading with glow
-    topic_heading(img, topic, cx, 0, max_w=W - 150, size=72, bottom=PANEL[1] - 48,
+    topic_heading(img, topic, cx, 0, max_w=W - 150, size=68, bottom=PANEL[1] - 48,
                   with_ornament=False)
+    hook_line(img, HOOK, cx, topic_heading.top - 34)
 
     # headline + surah name inside the panel
     y = PANEL[1] + 62
@@ -301,7 +325,8 @@ def thumbnail(bg: Path, ayah: Ayah, topic: str, topic_arabic: str, theme: str,
     cx = W // 2
 
     # series title, large and gold
-    oy = topic_heading(img, topic, cx, 330, max_w=W - 140, size=82, min_size=56)
+    oy = topic_heading(img, topic, cx, 370, max_w=W - 140, size=82, min_size=56)
+    hook_line(img, HOOK, cx, topic_heading.top - 40, size=46)
     if part:
         f_part = font(F_UI, 26)
         tw = f_part.getlength(part.upper())
@@ -315,7 +340,7 @@ def thumbnail(bg: Path, ayah: Ayah, topic: str, topic_arabic: str, theme: str,
     size = 230
     while size > 110 and font(F_ARABIC_TITLE, size).getlength(word, **AR) > W - 160:
         size -= 10
-    gold_text(img, (cx, 720), word, font(F_ARABIC_TITLE, size), AR)
+    gold_text(img, (cx, 760), word, font(F_ARABIC_TITLE, size), AR)
 
     # headline, last word in gold
     f_head = font(F_HEADLINE, 92)
@@ -323,7 +348,7 @@ def thumbnail(bg: Path, ayah: Ayah, topic: str, topic_arabic: str, theme: str,
     if len(lines) > 3:
         f_head = font(F_HEADLINE, 74)
         lines = wrap(theme or topic, f_head, W - 160)
-    y = 960
+    y = 1030
     for i, line in enumerate(lines):
         if i == len(lines) - 1 and len(lines) > 1 and " " not in line:
             gold_text(img, (cx, y), line, f_head, glow=False)

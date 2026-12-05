@@ -51,6 +51,9 @@ If it prints `False`, install libraqm (`brew install libraqm` on macOS,
 `assets/logo_ta_profile.png` (square, for your Facebook Page profile photo). To change the
 name shown on reels, set `BRAND_NAME` in `.env`.
 
+Each reel and thumbnail opens with the hook **"Do you know what Allah said?"** above the
+topic title. Change it with `HOOK_TEXT` in `.env`, or set it empty to turn it off.
+
 ## Keys
 
 Copy `.env.example` to `.env` and fill in:
