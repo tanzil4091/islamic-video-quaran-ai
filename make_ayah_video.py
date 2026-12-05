@@ -127,8 +127,7 @@ def video_caption(ayahs: list[Ayah], reciter_name: str, hashtags: str) -> str:
     return (
         "\n".join(parts) + "\n\n"
         f"— Surah {first.surah_name_en} ({first.surah_meaning_en}) {ref}\n"
-        f"Recitation: {reciter_name}\n"
-        f"Translation: {first.translation_name}\n\n"
+        f"\nBy Tanzil Ansary\n\n"
         f"{hashtags}\n"
     )
 

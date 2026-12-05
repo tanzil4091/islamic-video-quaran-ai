@@ -16,6 +16,8 @@ python agent.py run "patience" --handle "@YourPage"
    - Under 18 seconds? The recitation is repeated until it reaches 18 s.
    - Long ayah? Kept in full, never cut. Text too long for one screen is shown as
      pages timed to the recitation.
+   Each reel is branded **By Tanzil Ansary** with the TA logo. Only the surah and ayah
+   number are shown as the reference (no reciter, translator or photo names).
 3. **Makes a thumbnail per reel:** the topic in Arabic calligraphy, the ayah's
    headline and its reference, on the same background.
 4. **Posts to Facebook Reels** with the thumbnail, one or a few at a time.
@@ -42,6 +44,12 @@ python -c "from PIL import features; print(features.check('raqm'))"   # must pri
 
 If it prints `False`, install libraqm (`brew install libraqm` on macOS,
 `sudo apt install libraqm0` on Ubuntu/Debian) and reinstall Pillow.
+
+## Branding
+
+`python logo.py` writes the TA logo to `assets/logo_ta.png` (transparent) and
+`assets/logo_ta_profile.png` (square, for your Facebook Page profile photo). To change the
+name shown on reels, set `BRAND_NAME` in `.env`.
 
 ## Keys
 
@@ -166,6 +174,7 @@ Nothing is posted without `--yes`. Have someone knowledgeable check each post fi
 | `topic_research.py` | Claude + verified index: topic to checked ayah list |
 | `reel.py` | Animated reel renderer and thumbnails |
 | `backgrounds.py` | Pexels photos, your photos, or generated patterns |
+| `logo.py` | TA logo and profile picture |
 | `fb_reels.py` | Facebook Reels upload with thumbnail, posting queue |
 | `quran_source.py` | Fetches and caches verified text, translations and recitation audio |
 | `make_ayah_video.py` | Builds the recitation video with ffmpeg |

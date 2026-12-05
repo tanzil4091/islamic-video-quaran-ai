@@ -36,7 +36,7 @@ def topic_caption(ayah, theme: str, topic: str, reciter_name: str, hashtags: str
         f"{theme}\n\n"
         f"\"{ayah.translation}\"\n\n"
         f"— Surah {ayah.surah_name_en} ({ayah.surah_meaning_en}) {ayah.key}\n"
-        f"Recitation: {reciter_name} · Translation: {ayah.translation_name}\n\n"
+        f"\nBy Tanzil Ansary\n\n"
         f"Series: {topic}\n{hashtags}\n"
     )
 

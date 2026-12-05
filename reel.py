@@ -19,6 +19,9 @@ from pathlib import Path
 
 from PIL import Image, ImageDraw, ImageEnhance, ImageFilter, ImageFont, features
 
+import os
+
+from logo import logo_at
 from quran_source import Ayah
 
 ROOT = Path(__file__).parent
@@ -41,6 +44,8 @@ GOLD_DEEP = (190, 145, 70)
 WHITE = (255, 255, 255)
 CREAM = (245, 236, 215)
 MUTED = (215, 215, 205)
+
+BRAND = os.environ.get("BRAND_NAME", "Tanzil Ansary")
 
 AR = dict(direction="rtl", language="ar")
 EN = dict(direction="ltr", language="en")
@@ -111,6 +116,21 @@ def ornament(d: ImageDraw.ImageDraw, cx: int, cy: int, half: int, color=GOLD):
 
 def spaced(text: str) -> str:
     return " ".join(text)            # simple letter-spacing for small caps labels
+
+
+def brand_mark(layer: Image.Image, cx: int, cy: int, logo_size: int = 76, text_size: int = 30):
+    """TA badge + "By Tanzil Ansary", centred on (cx, cy)."""
+    f_by = font(F_UI_MED, text_size)
+    f_name = font(F_UI, text_size)
+    by, name = "By ", BRAND
+    text_w = f_by.getlength(by) + f_name.getlength(name)
+    gap = 18
+    total = logo_size + gap + text_w
+    x0 = int(cx - total / 2)
+    layer.alpha_composite(logo_at(logo_size), (x0, int(cy - logo_size / 2)))
+    tx = x0 + logo_size + gap
+    shadowed_text(layer, (tx, cy), by, f_by, MUTED, anchor="lm", blur=4)
+    gold_text(layer, (tx + f_by.getlength(by), cy), name, f_name, anchor="lm", glow=False)
 
 
 # ---------------------------------------------------------------- page layout
@@ -204,21 +224,20 @@ def base_layer(ayah: Ayah, topic: str, theme: str, reciter: str, handle: str,
     ornament(ImageDraw.Draw(img), cx, y + 14, 130)
     body_top = y + 50
 
-    # footer inside the panel
+    # footer inside the panel: the ayah reference only
     f_ref = font(F_UI, 34)
-    f_small = font(F_UI_MED, 22)
-    fy = PANEL[3] - 128
-    ornament(ImageDraw.Draw(img), cx, fy - 30, 130)
-    shadowed_text(img, (cx, fy + 8), f"Surah {ayah.surah_name_en} · {ayah.key}", f_ref, GOLD, blur=4)
-    credit = f"Recitation: {reciter}" + (f"   ·   {part}" if part else "")
-    ImageDraw.Draw(img).text((cx, fy + 56), credit, font=f_small, fill=MUTED, anchor="mm", **EN)
-    ImageDraw.Draw(img).text((cx, fy + 88), f"Translation: {ayah.translation_name}", font=f_small,
-                             fill=MUTED, anchor="mm", **EN)
-    body_bottom = fy - 70
+    fy = PANEL[3] - 70
+    ornament(ImageDraw.Draw(img), cx, fy - 42, 130)
+    shadowed_text(img, (cx, fy), f"Surah {ayah.surah_name_en} · {ayah.key}", f_ref, GOLD, blur=4)
+    if part:
+        ImageDraw.Draw(img).text((cx, fy + 44), part.upper(), font=font(F_UI_MED, 22),
+                                 fill=MUTED, anchor="mm", **EN)
+    body_bottom = fy - 80
 
-    # handle under the panel + progress-bar track
+    # branding under the panel + progress-bar track
+    brand_mark(img, cx, PANEL[3] + 62)
     if handle:
-        shadowed_text(img, (cx, PANEL[3] + 46), handle, font(F_UI, 30), WHITE, blur=4)
+        shadowed_text(img, (cx, PANEL[3] + 130), handle, font(F_UI_MED, 26), MUTED, blur=4)
     ImageDraw.Draw(img).rounded_rectangle([PANEL[0] + 40, PANEL[1] - 22, PANEL[2] - 40, PANEL[1] - 14],
                                           radius=4, fill=(255, 255, 255, 60))
     return img, body_top, body_bottom
@@ -307,8 +326,9 @@ def thumbnail(bg: Path, ayah: Ayah, topic: str, topic_arabic: str, theme: str,
     d.rounded_rectangle([cx - tw / 2 - 30, y - 30, cx + tw / 2 + 30, y + 30], radius=30,
                         fill=(0, 0, 0, 150), outline=(*GOLD, 220), width=2)
     d.text((cx, y), ref, font=f_ref, fill=GOLD, anchor="mm", **EN)
+    brand_mark(img, cx, H - 420, logo_size=96, text_size=36)
     if handle:
-        shadowed_text(img, (cx, H - 330), handle, font(F_UI, 32), WHITE, blur=4)
+        shadowed_text(img, (cx, H - 345), handle, font(F_UI_MED, 28), MUTED, blur=4)
     img.convert("RGB").save(out, quality=92)
     return out
 

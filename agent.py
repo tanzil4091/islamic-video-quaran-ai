@@ -16,6 +16,7 @@ Steps it runs:
   post      Publishes reels one by one with their thumbnails, oldest first.
 
 Keys go in .env: ANTHROPIC_API_KEY, PEXELS_API_KEY (optional), FB_PAGE_ID, FB_PAGE_TOKEN.
+Branding: BRAND_NAME (default "Tanzil Ansary") and the TA logo from logo.py.
 """
 
 from __future__ import annotations
@@ -57,18 +58,16 @@ def ensure_topic(name: str, max_verses: int, refresh: bool) -> Path:
     return path
 
 
-def caption_for(ayah, verse: dict, topic: dict, reciter_name: str, credit: str, part: str) -> str:
+def caption_for(ayah, verse: dict, topic: dict, part: str) -> str:
     lines = [
         verse.get("theme", ""), "",
         ayah.arabic, "",
         f"\"{ayah.translation}\"", "",
         f"— Surah {ayah.surah_name_en} ({ayah.surah_meaning_en}) {ayah.key}",
-        f"Recitation: {reciter_name} · Translation: {ayah.translation_name}",
-        f"{topic['topic']} · {part}",
+        f"{topic['topic']} · {part}", "",
+        f"By {reel.BRAND}", "",
+        topic.get("hashtags", "#Quran #Islam"),
     ]
-    if credit:
-        lines.append(credit)
-    lines += ["", topic.get("hashtags", "#Quran #Islam")]
     return "\n".join(lines) + "\n"
 
 
@@ -112,12 +111,12 @@ def build(topic_path: Path, *, reciter: str, handle: str, min_seconds: float,
             bg, credit = backgrounds.pick_background(v.get("bg") or v["theme"], slug, used_bg,
                                                      seed=f"{slug}|{ref}")
             secs = reel.make_reel(ayah, audio, bg, folder / entry["video"], topic=topic["topic"],
-                                  theme=v["theme"], reciter=reciter_name, handle=handle,
+                                  theme=v["theme"], reciter=reciter_name, handle=handle, part=part,
                                   min_total=min_seconds)
             reel.thumbnail(bg, ayah, topic["topic"], topic.get("topic_arabic", ""), v["theme"],
                            handle, part, folder / entry["thumbnail"])
             (folder / entry["caption"]).write_text(
-                caption_for(ayah, v, topic, reciter_name, credit, part), encoding="utf-8")
+                caption_for(ayah, v, topic, part), encoding="utf-8")
             entry.update(seconds=round(secs, 1), status="ok", background=bg.stem)
             print(f"    {secs:.1f}s  bg={bg.stem}")
         except Exception as e:                              # keep going
