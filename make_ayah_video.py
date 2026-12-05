@@ -49,12 +49,40 @@ def audio_seconds(path: Path) -> float:
     return float(json.loads(out)["format"]["duration"])
 
 
-def make_segment(frame: Path, audio: Path, out: Path) -> float:
-    """One still frame + its recitation, with gentle fades. Returns length."""
-    total = LEAD_IN + audio_seconds(audio) + TAIL
+REPEAT_GAP = 1.2   # silence between repeats of the same ayah
+MAX_REPEATS = 3
+
+
+def plan_repeats(audio_len: float, min_total: float, max_total: float = 30.0) -> tuple[int, float]:
+    """How many times to recite so the clip lands in [min_total, max_total].
+
+    Repeating an ayah is a normal recitation/memorisation style; the recitation
+    is never cut or sped up. If one more repeat would overshoot max_total, the
+    final frame is held a little longer instead. Returns (repeats, length)."""
+    def length(r: int) -> float:
+        return LEAD_IN + r * audio_len + (r - 1) * REPEAT_GAP + TAIL
+
+    r = 1
+    while length(r) < min_total and r < MAX_REPEATS and length(r + 1) <= max_total:
+        r += 1
+    return r, max(length(r), min_total)
+
+
+def make_segment(frame: Path, audio: Path, out: Path, min_total: float = 0.0,
+                 max_total: float = 30.0) -> float:
+    """One still frame + its recitation (repeated if needed), with fades.
+    Returns the clip length in seconds."""
+    alen = audio_seconds(audio)
+    repeats, total = plan_repeats(alen, min_total, max_total)
     delay_ms = int(LEAD_IN * 1000)
+    parts = "".join(f"[s{i}]" for i in range(repeats))
+    pads = ";".join(
+        f"[s{i}]apad=pad_dur={REPEAT_GAP if i < repeats - 1 else 0}[p{i}]" for i in range(repeats))
+    plist = "".join(f"[p{i}]" for i in range(repeats))
+    audio_chain = (f"[1:a]aresample=44100,asplit={repeats}{parts};{pads};"
+                   f"{plist}concat=n={repeats}:v=0:a=1,adelay={delay_ms}:all=1,apad[a]")
     vf = (f"[0:v]fade=t=in:st=0:d={FADE},fade=t=out:st={total - FADE:.3f}:d={FADE},"
-          f"format=yuv420p[v];[1:a]adelay={delay_ms}:all=1,apad[a]")
+          f"format=yuv420p[v];{audio_chain}")
     _run(["ffmpeg", "-y", "-v", "error",
           "-loop", "1", "-framerate", "30", "-i", str(frame), "-i", str(audio),
           "-filter_complex", vf, "-map", "[v]", "-map", "[a]", "-t", f"{total:.3f}",

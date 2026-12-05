@@ -50,6 +50,39 @@ Each ayah gets its own slide, timed to the recitation, with fades between them.
 Reciters: Mishary Alafasy (default), Abdul Basit, Al-Husary, Al-Minshawi, Maher
 Al-Muaiqly, As-Sudais. Any alquran.cloud audio edition id works with `--reciter`.
 
+## Topic series: one short video per ayah
+
+Make a whole series on a topic, one ayah per video, sized for Reels monetization
+(18–30 seconds by default):
+
+```bash
+python make_topic_videos.py topics/business.json --handle "@YourPage"
+python make_topic_videos.py topics/business.json --only 4:29 62:10     # just these
+python make_topic_videos.py topics/business.json --min 20 --max 45     # other limits
+```
+
+Each video shows the series title, a short headline for the ayah, the Arabic, the
+English translation and the reference, with the full recitation.
+
+- **Short ayahs** are recited 2–3 times (a normal recitation style) to reach `--min`.
+  The recitation is never cut or sped up.
+- **Long ayahs** (one recitation longer than `--max`, e.g. 2:282) are skipped and listed
+  in the report. Add `--allow-long` to keep them anyway.
+- Output: `output/business/01_002_188.mp4` + `.txt` caption per ayah, plus `report.csv`
+  with each video's length and status. Re-running skips videos already built.
+
+`topics/business.json` starts with 34 ayahs on trade, honest weights and measures,
+contracts, debt and riba. **Have someone knowledgeable review the list** before posting.
+To find more, search the translation:
+
+```bash
+python find_verses.py trade sell buy measure usury debt --add-to topics/business.json
+```
+
+New finds are added with theme `REVIEW` and are not built until you replace that with
+a headline (or delete them). Copy the file to start another topic, e.g.
+`topics/patience.json`.
+
 ## Make an image
 
 ```bash
@@ -83,6 +116,9 @@ Nothing is posted without `--yes`. Have someone knowledgeable check each post fi
 |---|---|
 | `quran_source.py` | Fetches and caches verified text, translations and recitation audio |
 | `make_ayah_video.py` | Builds the recitation video with ffmpeg |
+| `make_topic_videos.py` | Builds a topic series, one 18–30s video per ayah |
+| `find_verses.py` | Searches the translation to find ayahs for a topic |
+| `topics/business.json` | The business & trade ayah list |
 | `make_ayah_image.py` | Renders image frames and captions |
 | `post_to_facebook.py` | Publishes images or videos to your Page through the Graph API |
 | `fonts/` | Noto Naskh Arabic, Noto Sans, Noto Sans Bengali (SIL Open Font License, `fonts/OFL.txt`) |

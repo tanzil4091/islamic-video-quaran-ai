@@ -117,7 +117,9 @@ def _ornament(d: ImageDraw.ImageDraw, cx: int, cy: int, half: int = 160):
 
 
 def render(ayah: Ayah, handle: str = "", size: tuple[int, int] = (W, H),
-           reciter_name: str = "") -> Image.Image:
+           reciter_name: str = "", topic: str = "", theme: str = "") -> Image.Image:
+    """topic: small label at the very top (e.g. "Business & Trade in the Quran").
+    theme: short headline for this ayah, shown under the surah name."""
     if not features.check("raqm"):
         sys.exit("Pillow was built without libraqm, so Arabic will not shape "
                  "correctly. Install it: see README 'Setup'.")
@@ -127,11 +129,22 @@ def render(ayah: Ayah, handle: str = "", size: tuple[int, int] = (W, H),
     img = _background(w, h)
     d = ImageDraw.Draw(img)
 
-    # Header: Arabic surah name
+    # Header: optional topic label, Arabic surah name, optional theme headline
     head_y = 230 if tall else 120
+    if topic:
+        f_topic = ImageFont.truetype(str(FONT_EN_BOLD), 28)
+        d.text((cx, head_y - 75), topic.upper(), font=f_topic, fill=MUTED, anchor="mm", **EN_LAYOUT)
     f_head = ImageFont.truetype(str(FONT_AR), 48 if tall else 44)
     d.text((cx, head_y), ayah.surah_name_ar, font=f_head, fill=GOLD, anchor="mm", **AR_LAYOUT)
     _ornament(d, cx, head_y + 65)
+    body_top = head_y + 110
+    if theme:
+        f_theme = ImageFont.truetype(str(FONT_EN_BOLD), 46 if tall else 38)
+        ty = head_y + 140
+        for line in _wrap(theme, f_theme, w - 2 * MARGIN, **EN_LAYOUT):
+            d.text((cx, ty), line, font=f_theme, fill=GOLD, anchor="mm", **EN_LAYOUT)
+            ty += 62 if tall else 52
+        body_top = ty + 30
 
     # Footer lines, in the translation's language
     if is_bangla(ayah):
@@ -151,7 +164,7 @@ def render(ayah: Ayah, handle: str = "", size: tuple[int, int] = (W, H),
 
     foot_top = h - (420 if tall else 205)        # ornament line above the reference
     # Body, vertically centred between header and footer
-    top, bottom = head_y + 110, foot_top - 40
+    top, bottom = body_top, foot_top - 40
     f_ar, f_tr, tr_layout, ar_lines, tr_lines, ar_lh, tr_lh, gap, total = _fit(
         ayah, w - 2 * MARGIN, bottom - top, max_ar=84 if tall else 76)
     y = top + (bottom - top - total) // 2
