@@ -136,7 +136,7 @@ RECITERS = {
     "ar.mahermuaiqly": "Maher Al-Muaiqly",
     "ar.abdurrahmaansudais": "Abdurrahmaan As-Sudais",
 }
-DEFAULT_RECITER = "ar.alafasy"
+DEFAULT_RECITER = "ar.husary"   # Alafasy recordings get copyright-matched on Facebook
 
 
 def get_audio(ref: str | int, reciter: str = DEFAULT_RECITER, timeout: int = 60) -> Path:

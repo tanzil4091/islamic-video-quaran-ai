@@ -16,7 +16,7 @@ Steps it runs:
   post      Publishes reels one by one with their thumbnails, oldest first.
 
 Keys go in .env: ANTHROPIC_API_KEY, PEXELS_API_KEY (optional), FB_PAGE_ID, FB_PAGE_TOKEN.
-Branding: BRAND_NAME (default "Tanzil Ansary") and the TA logo from logo.py.
+Branding: BRAND_NAME (default "Tanzil Ansari") and the TA logo from logo.py.
 """
 
 from __future__ import annotations

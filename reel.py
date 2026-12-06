@@ -45,7 +45,7 @@ WHITE = (255, 255, 255)
 CREAM = (245, 236, 215)
 MUTED = (215, 215, 205)
 
-BRAND = os.environ.get("BRAND_NAME", "Tanzil Ansary")
+BRAND = os.environ.get("BRAND_NAME", "Tanzil Ansari")
 # Hook line shown above the topic title. Set HOOK_TEXT="" in .env to turn it off.
 HOOK = os.environ.get("HOOK_TEXT", "Do you know what Allah said?")
 
@@ -168,7 +168,7 @@ def hook_line(layer: Image.Image, text: str, cx: int, cy: int, size: int = 42):
 
 
 def brand_mark(layer: Image.Image, cx: int, cy: int, logo_size: int = 76, text_size: int = 30):
-    """TA badge + "By Tanzil Ansary", centred on (cx, cy)."""
+    """TA badge + "By Tanzil Ansari", centred on (cx, cy)."""
     f_by = font(F_UI_MED, text_size)
     f_name = font(F_UI, text_size)
     by, name = "By ", BRAND

@@ -150,11 +150,11 @@ def render(ayah: Ayah, handle: str = "", size: tuple[int, int] = (W, H),
     if is_bangla(ayah):
         ffile, fbold, flay = FONT_BN, FONT_BN, BN_LAYOUT
         ref = f"সূরা {ayah.surah_name_en} · {bn_num(ayah.surah)}:{bn_num(ayah.ayah)}"
-        credits = ["By Tanzil Ansary"]
+        credits = ["By Tanzil Ansari"]
     else:
         ffile, fbold, flay = FONT_EN, FONT_EN_BOLD, EN_LAYOUT
         ref = f"Surah {ayah.surah_name_en} ({ayah.surah_meaning_en}) · {ayah.key}"
-        credits = ["By Tanzil Ansary"]
+        credits = ["By Tanzil Ansari"]
     if handle:
         credits.append(handle)
 
@@ -193,11 +193,11 @@ def caption(ayah: Ayah, hashtags: str = "") -> str:
         hashtags = hashtags or "#Quran #কুরআন #DailyAyah"
         return (f"{ayah.arabic}\n\n{ayah.translation}\n\n"
                 f"— সূরা {ayah.surah_name_en} ({ayah.surah_meaning_en}), আয়াত {bn_num(ayah.ayah)} "
-                f"[{ayah.key}]\n\nBy Tanzil Ansary\n\n{hashtags}\n")
+                f"[{ayah.key}]\n\nBy Tanzil Ansari\n\n{hashtags}\n")
     hashtags = hashtags or "#Quran #DailyAyah #Islam"
     return (f"{ayah.arabic}\n\n\"{ayah.translation}\"\n\n"
             f"— Surah {ayah.surah_name_en} ({ayah.surah_meaning_en}) {ayah.key}\n"
-            f"\nBy Tanzil Ansary\n\n{hashtags}\n")
+            f"\nBy Tanzil Ansari\n\n{hashtags}\n")
 
 
 # ---------------------------------------------------------------- daily order

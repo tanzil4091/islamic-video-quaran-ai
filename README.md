@@ -16,7 +16,7 @@ python agent.py run "patience" --handle "@YourPage"
    - Under 18 seconds? The recitation is repeated until it reaches 18 s.
    - Long ayah? Kept in full, never cut. Text too long for one screen is shown as
      pages timed to the recitation.
-   Each reel is branded **By Tanzil Ansary** with the TA logo. Only the surah and ayah
+   Each reel is branded **By Tanzil Ansari** with the TA logo. Only the surah and ayah
    number are shown as the reference (no reciter, translator or photo names).
 3. **Makes a thumbnail per reel:** the topic in Arabic calligraphy, the ayah's
    headline and its reference, on the same background.
@@ -106,7 +106,7 @@ python make_ayah_video.py --list-reciters
 Output: `output/video_001_001-007.mp4` plus `output/video_001_001-007.txt` (caption).
 Each ayah gets its own slide, timed to the recitation, with fades between them.
 
-Reciters: Mishary Alafasy (default), Abdul Basit, Al-Husary, Al-Minshawi, Maher
+Reciters: Al-Husary (default; Alafasy recordings get copyright-matched on Facebook), Mishary Alafasy, Abdul Basit, Al-Minshawi, Maher
 Al-Muaiqly, As-Sudais. Any alquran.cloud audio edition id works with `--reciter`.
 
 ### Topic series (fixed list)
@@ -173,6 +173,9 @@ Nothing is posted without `--yes`. Have someone knowledgeable check each post fi
 
 | File | What it does |
 |---|---|
+| `make_surah_reel.py` | Reels in the "Opening" dawn design: a whole surah (`--surah 1`) or one reel per topic ayah (`--topic topics/business.json --count 5 --post`). Skips ayahs already posted; `--post` publishes 5 min apart |
+| `fb_connect.py` | One-time Facebook Page connection: saves a never-expiring Page token to `.env` |
+| `gallery.py` | Local web page (http://localhost:8000) to watch everything in `output/` with thumbnails and captions |
 | `agent.py` | The agent: research, build, post, status |
 | `topic_research.py` | Claude + verified index: topic to checked ayah list |
 | `reel.py` | Animated reel renderer and thumbnails |

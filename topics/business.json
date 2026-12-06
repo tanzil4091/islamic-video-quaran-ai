@@ -1,6 +1,8 @@
 {
   "topic": "Business & Trade in the Quran",
   "slug": "business",
+  "topic_word": "Business",
+  "topic_arabic": "التجارة",
   "hashtags": "#Quran #IslamicBusiness #HalalBusiness #Trade #Islam",
   "note": "Starting list of ayahs on trade, honest dealing, contracts, debt and riba. Only the references are listed here; text, translation and audio are always fetched from the verified source. Have a knowledgeable person review this list before posting. Use find_verses.py to find more.",
   "verses": [

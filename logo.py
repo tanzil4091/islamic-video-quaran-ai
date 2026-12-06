@@ -1,4 +1,4 @@
-"""TA monogram logo for Tanzil Ansary.
+"""TA monogram logo for Tanzil Ansari.
 
     python logo.py        # writes assets/logo_ta.png (transparent) and
                           # assets/logo_ta_profile.png (square, for the Page photo)
@@ -107,6 +107,75 @@ def make_profile(size: int = 1024) -> Image.Image:
     off = (size - logo.width) // 2
     bg.alpha_composite(logo, (off, off))
     return bg.convert("RGB")
+
+
+def make_channel(size: int = 1024) -> Image.Image:
+    """Channel / Page profile picture in the reel style: dawn sky, rising sun with
+    rays, dunes, and the gold TA badge in front. Everything important sits inside
+    the centre circle, so it survives the round crop on YouTube and Facebook."""
+    import random
+
+    s = size * 2
+    c = s / 2
+    sun = (c, s * 0.80)
+    stops = [(0.00, (6, 10, 32)), (0.35, (24, 24, 66)), (0.58, (86, 50, 94)),
+             (0.72, (206, 118, 86)), (0.80, (248, 186, 106)), (0.86, (110, 60, 36)),
+             (1.00, (14, 8, 5))]
+    img = Image.new("RGB", (s, s))
+    d = ImageDraw.Draw(img)
+    for y in range(s):
+        t = y / (s - 1)
+        for (t0, c0), (t1, c1) in zip(stops, stops[1:]):
+            if t0 <= t <= t1:
+                k = (t - t0) / (t1 - t0)
+                d.line([(0, y), (s, y)], fill=tuple(round(a + (b - a) * k) for a, b in zip(c0, c1)))
+                break
+    img = img.convert("RGBA")
+
+    rnd = random.Random(3)
+    stars = Image.new("RGBA", (s, s), (0, 0, 0, 0))
+    sd = ImageDraw.Draw(stars)
+    for _ in range(140):
+        x, y = rnd.uniform(0, s), rnd.uniform(0, s * 0.5)
+        r = rnd.choice([2, 2, 3, 4])
+        sd.ellipse([x - r, y - r, x + r, y + r],
+                   fill=(255, 245, 220, int(230 * (1 - y / (s * 0.5)) * rnd.uniform(0.4, 1))))
+    img.alpha_composite(stars)
+
+    # rays fanning up from the sun
+    rays = Image.new("RGBA", (s, s), (0, 0, 0, 0))
+    rd = ImageDraw.Draw(rays)
+    for k in range(18):
+        a0 = math.pi + math.pi * (k + 0.5) / 18
+        w = math.radians(1.2 if k % 2 else 2.0)
+        L = s * 1.2
+        rd.polygon([sun, (sun[0] + L * math.cos(a0 - w), sun[1] + L * math.sin(a0 - w)),
+                    (sun[0] + L * math.cos(a0 + w), sun[1] + L * math.sin(a0 + w))],
+                   fill=(255, 214, 150, 45 if k % 2 else 70))
+    rays = rays.filter(ImageFilter.GaussianBlur(s * 0.01))
+    # rays fade out towards the top of the sky
+    fade = Image.linear_gradient("L").resize((s, s)).point(lambda v: min(255, int(v * 1.3)))
+    rays.putalpha(Image.composite(rays.getchannel("A"), Image.new("L", (s, s), 0), fade))
+    img.alpha_composite(rays)
+
+    glow = Image.new("RGBA", (s, s), (0, 0, 0, 0))
+    gd = ImageDraw.Draw(glow)
+    for r, a in ((0.42, 70), (0.28, 110), (0.16, 170), (0.08, 230)):
+        rr = s * r
+        gd.ellipse([sun[0] - rr, sun[1] - rr, sun[0] + rr, sun[1] + rr], fill=(255, 205, 125, a))
+    img.alpha_composite(glow.filter(ImageFilter.GaussianBlur(s * 0.05)))
+
+    for base, amp, col, ph in ((0.86, 0.025, (72, 40, 22), 0.4), (0.91, 0.03, (40, 22, 13), 2.1),
+                               (0.96, 0.025, (18, 10, 6), 4.0)):
+        pts = [(x, s * base + s * amp * math.sin(ph + 2.4 * x / s * math.pi))
+               for x in range(0, s + 20, 20)]
+        dune = Image.new("RGBA", (s, s), (0, 0, 0, 0))
+        ImageDraw.Draw(dune).polygon(pts + [(s, s), (0, s)], fill=(*col, 255))
+        img.alpha_composite(dune)
+
+    badge = make_logo(int(s * 0.66))
+    img.alpha_composite(badge, (int(c - badge.width / 2), int(s * 0.43 - badge.height / 2)))
+    return img.resize((size, size), Image.LANCZOS).convert("RGB")
 
 
 _cache: dict[int, Image.Image] = {}
