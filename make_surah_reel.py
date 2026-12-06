@@ -60,7 +60,7 @@ MAX_REPEATS = 4
 SUN = (W // 2, 1330)  # sun position: rising from behind the first dune
 
 SMALL_WORDS = {"a", "an", "the", "and", "or", "but", "by", "of", "to", "in", "on", "at",
-               "for", "with", "from", "is", "no", "as"}
+               "for", "with", "from", "is", "as"}
 
 
 def headline_case(text: str) -> str:
@@ -94,6 +94,18 @@ def surah_spec(surah: int) -> dict:
     )
 
 
+def expand_ref(ref: str) -> list[str]:
+    """'26:181-183' -> ['26:181', '26:182', '26:183']; '4:29' -> ['4:29']."""
+    s, rest = ref.split(":")
+    a, _, b = rest.partition("-")
+    return [f"{int(s)}:{n}" for n in range(int(a), int(b or a) + 1)]
+
+
+def ref_label(refs: list[str]) -> str:
+    """['26:181', '26:182', '26:183'] -> '26:181-183'."""
+    return refs[0] if len(refs) == 1 else f"{refs[0]}-{refs[-1].split(':')[1]}"
+
+
 def topic_specs(topic_path: Path, only: list[str] | None, part_start: int = 1,
                 part_total: int | None = None) -> list[dict]:
     """One spec per ayah of a topic file (same format as topics/business.json)."""
@@ -111,10 +123,11 @@ def topic_specs(topic_path: Path, only: list[str] | None, part_start: int = 1,
     specs = []
     total_parts = part_total or (part_start - 1 + len(verses))
     for i, v in enumerate(verses, part_start):
-        s, a = (int(x) for x in v["ref"].split(":"))
+        refs = expand_ref(v["ref"])
+        s, a = (int(x) for x in refs[0].split(":"))
         theme = headline_case(v["theme"])
         specs.append(dict(
-            slug=slug, stem=f"{i:02d}_{s:03d}_{a:03d}", refs=[v["ref"]],
+            slug=slug, stem=f"{i:02d}_{s:03d}_{a:03d}", refs=refs, ref_key=v["ref"],
             title=topic["topic"], subtitle=theme,
             panel_ar=None, panel_ar_kufi=False, ref_name=None,
             intro_label="What the Quran says about", intro_ar=arabic, intro_en=word,
@@ -123,7 +136,7 @@ def topic_specs(topic_path: Path, only: list[str] | None, part_start: int = 1,
             th_line=theme, th_tag=None, th_pill=f"Part {i} of {total_parts}  ·  Full Recitation",
             caption_head=[theme],
             footer=f"{topic['topic']} · Part {i}",
-            hashtags=topic.get("hashtags", "#Quran #Islam"), number_ayahs=False,
+            hashtags=topic.get("hashtags", "#Quran #Islam"), number_ayahs=len(refs) > 1,
         ))
     return specs
 
@@ -299,25 +312,99 @@ def wrap_arabic(text: str, f, max_w: int) -> list[str]:
     return lines
 
 
-def ayah_layer(ayah, idx: int, total: int, body_top: int, body_bottom: int,
-               ref_name: str | None) -> Image.Image:
-    """One ayah: Arabic, translation, reference and (for several ayahs) progress dots."""
-    img = Image.new("RGBA", (W, H), (0, 0, 0, 0))
-    cx = W // 2
-    if total == 1:
-        body_bottom += 40                  # no progress dots: more room for the text
-    # largest sizes that fit the body box
-    for ar_size in range(96, 47, -4):
+PAUSE_MARKS = set("ۖۗۘۙۚۛ")
+MIN_AR_SINGLE = 56                         # smallest Arabic size before splitting into pages
+
+
+def _fit(arabic: str, translation: str, box_h: int, min_ar: int):
+    """Largest sizes (and wrapped lines) for which the text fits box_h, or None."""
+    for ar_size in range(96, min_ar - 1, -4):
         tr_size = max(32, round(ar_size * 0.48))
         f_ar, f_tr = font(F_ARABIC, ar_size), font(F_TRANSLATION, tr_size)
-        ar_lines = wrap_arabic(ayah.arabic, f_ar, TEXT_W)
-        tr_lines = wrap(f"“{ayah.translation}”", f_tr, TEXT_W)
+        ar_lines = wrap_arabic(arabic, f_ar, TEXT_W)
+        tr_lines = wrap(f"“{translation}”", f_tr, TEXT_W)
         ar_lh, tr_lh = round(ar_size * 1.9), round(tr_size * 1.5)
         height = len(ar_lines) * ar_lh + 90 + len(tr_lines) * tr_lh
-        if height <= body_bottom - body_top:
-            break
-    else:
+        if height <= box_h:
+            return f_ar, f_tr, ar_lines, tr_lines, ar_lh, tr_lh, height
+    return None
+
+
+def _units(arabic: str) -> list[str]:
+    units: list[str] = []
+    for tok in arabic.split():
+        if units and all(unicodedata.category(c) == "Mn" for c in tok):
+            units[-1] += " " + tok
+        else:
+            units.append(tok)
+    return units
+
+
+def _best_cut(n: int, target: float, good: set[int]) -> int:
+    """Cut index near target (0<cut<n), preferring indexes in good within 25% of n."""
+    near = [c for c in good if 0 < c < n and abs(c - target) <= max(2, n * 0.25)]
+    if near:
+        return min(near, key=lambda c: abs(c - target))
+    return min(max(1, round(target)), n - 1)
+
+
+def split_pages(arabic: str, translation: str, k: int) -> list[tuple[str, str, float]]:
+    """Split one ayah into k pages: Arabic at pause marks, translation at sentence or
+    clause ends, both near the same share of the text. Returns (arabic, translation, weight)."""
+    au, tw = _units(arabic), translation.split()
+    if k <= 1 or len(au) < k or len(tw) < k:
+        return [(arabic, translation, 1.0)]
+    total = sum(len(u) for u in au)
+    a_good = {i + 1 for i, u in enumerate(au) if PAUSE_MARKS & set(u)}
+    t_good = {i + 1 for i, w in enumerate(tw) if w[-1:] in ".;:!?" or w.endswith(('."', '?"', '!"'))}
+    t_soft = {i + 1 for i, w in enumerate(tw) if w[-1:] == ","}
+    a_cuts, t_cuts, done = [], [], 0
+    for j in range(1, k):
+        a_cut = _best_cut(len(au), len(au) * j / k, {c for c in a_good if c > (a_cuts[-1] if a_cuts else 0)})
+        share = sum(len(u) for u in au[:a_cut]) / total
+        t_cut = _best_cut(len(tw), len(tw) * share, ({c for c in t_good} or t_soft) |
+                          (t_soft if not t_good else set()))
+        if a_cuts and (a_cut <= a_cuts[-1] or t_cut <= t_cuts[-1]):
+            return [(arabic, translation, 1.0)]
+        a_cuts.append(a_cut)
+        t_cuts.append(t_cut)
+    pages, a0, t0 = [], 0, 0
+    for a1, t1 in zip(a_cuts + [len(au)], t_cuts + [len(tw)]):
+        ar, tr = " ".join(au[a0:a1]), " ".join(tw[t0:t1])
+        pages.append((ar, tr, sum(len(u) for u in au[a0:a1]) / total))
+        a0, t0 = a1, t1
+    return pages
+
+
+def plan_pages(ayah, box_h: int) -> list[tuple[str, str, float]]:
+    """One page if the ayah fits at a readable size, otherwise 2-4 pages."""
+    if _fit(ayah.arabic, ayah.translation, box_h, MIN_AR_SINGLE):
+        return [(ayah.arabic, ayah.translation, 1.0)]
+    for k in (2, 3, 4):
+        pages = split_pages(ayah.arabic, ayah.translation, k)
+        if len(pages) == k and all(_fit(a, t, box_h, MIN_AR_SINGLE) for a, t, _ in pages):
+            return pages
+    return [(ayah.arabic, ayah.translation, 1.0)]
+
+
+def body_box(total: int, body_top: int, body_bottom: int) -> tuple[int, int]:
+    return body_top, body_bottom + (40 if total == 1 else 0)   # no dots: more room
+
+
+def ayah_layer(ayah, idx: int, total: int, body_top: int, body_bottom: int,
+               ref_name: str | None, page: tuple[str, str, float] | None = None,
+               page_no: int = 0, pages: int = 1) -> Image.Image:
+    """One ayah (or one page of a long ayah): Arabic, translation, reference and,
+    for several ayahs, progress dots."""
+    img = Image.new("RGBA", (W, H), (0, 0, 0, 0))
+    cx = W // 2
+    body_top, body_bottom = body_box(total, body_top, body_bottom)
+    arabic, translation = (page[0], page[1]) if page else (ayah.arabic, ayah.translation)
+    fit = _fit(arabic, translation, body_bottom - body_top, 48)
+    if not fit:
         print(f"    WARNING: {ayah.key} text is too long for the panel even at the smallest size")
+        fit = _fit(arabic, translation, 10 ** 6, 48)
+    f_ar, f_tr, ar_lines, tr_lines, ar_lh, tr_lh, height = fit
     y = body_top + (body_bottom - body_top - height) // 2
     for line in ar_lines:
         shadowed_text(img, (cx, y + ar_lh // 2), line, f_ar, WHITE, AR, blur=8)
@@ -328,10 +415,12 @@ def ayah_layer(ayah, idx: int, total: int, body_top: int, body_bottom: int,
         shadowed_text(img, (cx, y + tr_lh // 2), line, f_tr, CREAM, blur=5)
         y += tr_lh
 
-    # footer: reference, plus dots filled up to this ayah when there are several
+    # footer: reference (+ page n/N), plus dots filled up to this ayah when there are several
     fy = PANEL[3] - 130 if total > 1 else PANEL[3] - 105
-    shadowed_text(img, (cx, fy), f"Surah {ref_name or ayah.surah_name_en} · {ayah.key}",
-                  font(F_UI, 34), GOLD, blur=4)
+    ref = f"Surah {ref_name or ayah.surah_name_en} · {ayah.key}"
+    if pages > 1:
+        ref += f"  ({page_no + 1}/{pages})"
+    shadowed_text(img, (cx, fy), ref, font(F_UI, 34), GOLD, blur=4)
     if total > 1:
         d = ImageDraw.Draw(img)
         gap, r = 34, 7
@@ -456,17 +545,8 @@ def build(spec: dict, reciter: str) -> Path:
             t += L + gap
     total = t + TAIL
 
-    # when each ayah layer is on screen (consecutive segments of one ayah merge)
-    windows = []                          # [ayah index, start, end]
-    for n, (i, _, start, _, _) in enumerate(segments):
-        nxt = segments[n + 1][2] - 0.15 if n + 1 < len(segments) else total
-        if windows and windows[-1][0] == i:
-            windows[-1][2] = nxt
-        else:
-            windows.append([i, start - 0.15, nxt])
-
     panel_ar = spec["panel_ar"] or ayahs[0].surah_name_ar
-    tag = spec["th_tag"] or f"Surah {ayahs[0].surah_name_en} · {ayahs[0].key}"
+    tag = spec["th_tag"] or f"Surah {ayahs[0].surah_name_en} · {ref_label(spec['refs'])}"
 
     with tempfile.TemporaryDirectory() as tmp:
         tmp = Path(tmp)
@@ -478,9 +558,32 @@ def build(spec: dict, reciter: str) -> Path:
         particles().save(tmp / "particles.png")
         base, body_top, body_bottom = base_layer(spec, panel_ar)
         base.save(tmp / "base.png")
+        bt, bb = body_box(len(ayahs), body_top, body_bottom)
+        page_plan = [plan_pages(a, bb - bt) for a in ayahs]
+        for a, pp in zip(ayahs, page_plan):
+            if len(pp) > 1:
+                print(f"[{stem}] {a.key} shown as {len(pp)} pages")
+
+        # when each page layer is on screen (pages split each recitation by text share;
+        # consecutive repeats of the same page merge)
+        starts = []                       # (layer name, start)
+        for i, _, start, L, _ in segments:
+            t0 = start
+            for p, (_, _, w) in enumerate(page_plan[i]):
+                starts.append((f"ayah{i}_{p}", t0 - 0.15))
+                t0 += L * w
+        windows = []                      # [layer name, start, end]
+        for n, (name, start) in enumerate(starts):
+            end = starts[n + 1][1] if n + 1 < len(starts) else total
+            if windows and windows[-1][0] == name:
+                windows[-1][2] = end
+            else:
+                windows.append([name, max(start, 0.1), end])
         intro_layer(spec).save(tmp / "intro.png")
         for i, a in enumerate(ayahs):
-            ayah_layer(a, i, len(ayahs), body_top, body_bottom, spec["ref_name"]).save(tmp / f"ayah{i}.png")
+            for p, page in enumerate(page_plan[i]):
+                ayah_layer(a, i, len(ayahs), body_top, body_bottom, spec["ref_name"], page, p,
+                           len(page_plan[i])).save(tmp / f"ayah{i}_{p}.png")
         thumb = thumbnail(scene, ray, spec, tag, folder / f"{stem}_thumb.jpg")
 
         # one audio track: intro silence, recitation with gaps, loudness normalised
@@ -501,8 +604,8 @@ def build(spec: dict, reciter: str) -> Path:
                   *loop, str(tmp / "particles.png"),    # 2
                   *loop, str(tmp / "base.png"),         # 3
                   *loop, str(tmp / "intro.png")]        # 4
-        for i, _, _ in windows:
-            inputs += [*loop, str(tmp / f"ayah{i}.png")]  # 5..
+        for name, _, _ in windows:
+            inputs += [*loop, str(tmp / f"{name}.png")]  # 5..
         track_w = PANEL[2] - PANEL[0] - 80
         Image.new("RGBA", (track_w, 8), (0, 0, 0, 0)).save(tmp / "canvas.png")
         bar = 5 + len(windows)
@@ -556,12 +659,10 @@ def build(spec: dict, reciter: str) -> Path:
     for a in ayahs:
         num = f" ({a.ayah})" if spec["number_ayahs"] else ""
         caption += [f"{a.arabic}{num}", f"\"{a.translation}\"", ""]
-    if not spec["number_ayahs"]:
+    if spec.get("footer"):
         a = ayahs[0]
-        caption += [f"— Surah {a.surah_name_en} ({a.surah_meaning_en}) {a.key}"]
-        if spec.get("footer"):
-            caption += [spec["footer"]]
-        caption += [""]
+        caption += [f"— Surah {a.surah_name_en} ({a.surah_meaning_en}) {ref_label(spec['refs'])}",
+                    spec["footer"], ""]
     caption += [f"Recitation: {RECITERS.get(reciter, reciter)}", f"By {reel.BRAND}", "", spec["hashtags"]]
     (folder / f"{stem}.txt").write_text("\n".join(caption) + "\n", encoding="utf-8")
 
@@ -658,8 +759,9 @@ def main() -> int:
         fresh = [s for s in all_specs if not any(r in done for r in s["refs"])]
         for s in all_specs:
             if s not in fresh:
-                print(f"skip {s['refs'][0]}: already posted ({done[s['refs'][0]]})")
-        refs = [s["refs"][0] for s in fresh][: a.count] if a.count else [s["refs"][0] for s in fresh]
+                hit = next(r for r in s["refs"] if r in done)
+                print(f"skip {s['ref_key']}: already posted ({hit} in {done[hit]})")
+        refs = [s["ref_key"] for s in fresh][: a.count] if a.count else [s["ref_key"] for s in fresh]
         if not refs:
             print("Nothing new to make: every chosen ayah has already been posted.")
             return 0
