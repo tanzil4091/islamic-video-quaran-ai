@@ -515,19 +515,34 @@ PALETTES = {
 }
 
 
+def palette_color(palette: str, t: float) -> tuple[float, float, float]:
+    """Colour of the palette at brightness t (0..1)."""
+    stops = PALETTES[palette]
+    for (t0, c0), (t1, c1) in zip(stops, stops[1:]):
+        if t0 <= t <= t1:
+            k = (t - t0) / (t1 - t0)
+            return tuple(a + (b - a) * k for a, b in zip(c0, c1))
+    return stops[-1][1]
+
+
 def recolor(img: Image.Image, palette: str) -> Image.Image:
     """Gradient-map the finished thumbnail into a palette (keeps all shapes and text)."""
-    stops = PALETTES[palette]
-    lut = []
-    for ch in range(3):
-        for v in range(256):
-            t = v / 255
-            for (t0, c0), (t1, c1) in zip(stops, stops[1:]):
-                if t0 <= t <= t1:
-                    lut.append(round(c0[ch] + (c1[ch] - c0[ch]) * (t - t0) / (t1 - t0)))
-                    break
+    lut = [round(palette_color(palette, v / 255)[ch]) for ch in range(3) for v in range(256)]
     lum = img.convert("L")
     return Image.merge("RGB", [lum] * 3).point(lut).convert("RGBA")
+
+
+def palette_cube(palette: str, path: Path, size: int = 33) -> Path:
+    """The same gradient map as recolor(), as a 3D LUT for ffmpeg's lut3d (whole video)."""
+    lines = [f"LUT_3D_SIZE {size}"]
+    for b in range(size):                     # .cube order: red changes fastest
+        for g in range(size):
+            for r in range(size):
+                lum = (0.299 * r + 0.587 * g + 0.114 * b) / (size - 1)
+                c = palette_color(palette, min(1.0, lum))
+                lines.append(" ".join(f"{v / 255:.5f}" for v in c))
+    path.write_text("\n".join(lines) + "\n", encoding="ascii")
+    return path
 
 
 # ---------------------------------------------------------------- build
@@ -672,7 +687,11 @@ def build(spec: dict, reciter: str) -> Path:
                  f"[canvas][barc]overlay=x='-overlay_w+overlay_w*t/{total:.3f}':y=0[prog]")
         f.append(f"[vi][prog]overlay=x={PANEL[0] + 40}:y={PANEL[1] - 22}:"
                  f"enable='gte(t,{INTRO - 0.2:.2f})'[vb]")
-        f.append(f"[vb]crop={W}:{H}:0:0,fade=t=in:st=0:d=0.4,"
+        grade = ""
+        if spec.get("th_palette"):                    # whole video in the topic's colour theme
+            palette_cube(spec["th_palette"], tmp / "palette.cube")
+            grade = f"format=rgb24,lut3d=file='{tmp / 'palette.cube'}',"
+        f.append(f"[vb]crop={W}:{H}:0:0,{grade}fade=t=in:st=0:d=0.4,"
                  f"fade=t=out:st={total - 0.7:.3f}:d=0.7,format=yuv420p[v]")
 
         print(f"[{stem}] rendering {total:.1f}s video (a few minutes)")
