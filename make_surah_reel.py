@@ -134,6 +134,7 @@ def topic_specs(topic_path: Path, only: list[str] | None, part_start: int = 1,
             intro_tag=theme,
             th_label="What the Quran says about", th_ar=arabic, th_white="", th_gold=word,
             th_line=theme, th_tag=None, th_pill=f"Part {i} of {total_parts}  ·  Full Recitation",
+            th_palette=topic.get("thumbnail_palette"),
             caption_head=[theme],
             footer=f"{topic['topic']} · Part {i}",
             hashtags=topic.get("hashtags", "#Quran #Islam"), number_ayahs=len(refs) > 1,
@@ -499,8 +500,34 @@ def thumbnail(scene: Image.Image, ray: Image.Image, spec: dict, tag: str, out: P
                         fill=(0, 0, 0, 160), outline=(*GOLD, 230), width=2)
     d.text((cx, y), label, font=f_pill, fill=GOLD, anchor="mm", **EN)
     brand_mark(img, cx, H - 420, logo_size=96, text_size=36)
+    if spec.get("th_palette"):
+        img = recolor(img, spec["th_palette"])
     img.convert("RGB").save(out, quality=93)
     return out
+
+
+# Thumbnail colour themes per topic ("thumbnail_palette" in the topic file), so each
+# series is recognisable at a glance. Stops map brightness to colour: shadows -> highlights;
+# white stays white, gold accents take the palette's light colour.
+PALETTES = {
+    "teal": [(0.0, (2, 12, 20)), (0.30, (6, 50, 64)), (0.55, (18, 112, 122)),
+             (0.78, (120, 214, 204)), (1.0, (255, 255, 250))],
+}
+
+
+def recolor(img: Image.Image, palette: str) -> Image.Image:
+    """Gradient-map the finished thumbnail into a palette (keeps all shapes and text)."""
+    stops = PALETTES[palette]
+    lut = []
+    for ch in range(3):
+        for v in range(256):
+            t = v / 255
+            for (t0, c0), (t1, c1) in zip(stops, stops[1:]):
+                if t0 <= t <= t1:
+                    lut.append(round(c0[ch] + (c1[ch] - c0[ch]) * (t - t0) / (t1 - t0)))
+                    break
+    lum = img.convert("L")
+    return Image.merge("RGB", [lum] * 3).point(lut).convert("RGBA")
 
 
 # ---------------------------------------------------------------- build
