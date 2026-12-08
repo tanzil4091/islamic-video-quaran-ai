@@ -3,8 +3,9 @@
     python daily_post.py               # post what is left of today's quota, then exit
     python daily_post.py --dry-run     # show what it would make, post nothing
 
-Run by the LaunchAgent com.tanzilansari.dailyreels (see install_daily.sh) at login and
-every 30 minutes, so it starts as soon as the Mac is on and awake. Each run:
+Run by the LaunchAgent com.tanzilansari.dailyreels (see install_daily.sh) at login, every
+30 minutes, and at 5:45 PM / 6:00 PM. Posting starts at START_HOUR (6 PM); at 5:45 PM it
+shows a reminder to keep the laptop open. Each run:
   * counts the reels already posted today (all topics) and stops at PER_DAY;
   * takes the next not-yet-posted ayahs from the topic queue below, in order;
   * renders, posts (5 min apart) and records each one, so a run that is cut short by
@@ -30,6 +31,8 @@ os.environ["PATH"] = f"{ROOT / '.venv' / 'bin'}:{os.environ.get('PATH', '/usr/bi
 
 PER_DAY = 10
 GAP_MINUTES = 5
+START_HOUR = 18                                 # posting window opens at 6:00 PM
+REMIND_AT = (17, 45)                            # reminder to keep the laptop open
 TOPIC_QUEUE = ["topics/patience.json"]          # worked through in order; add new topics here
 LOG = ROOT / "logs" / "daily.log"
 
@@ -43,8 +46,19 @@ def log(msg: str) -> None:
 
 
 def notify(msg: str) -> None:
-    subprocess.run(["osascript", "-e", f'display notification "{msg}" with title "Tanzil Ansari reels"'],
-                   capture_output=True)
+    subprocess.run(["osascript", "-e", f'display notification "{msg}" with title "Tanzil Ansari reels"'
+                    ' sound name "Glass"'], capture_output=True)
+
+
+def once_today(name: str) -> bool:
+    """True the first time it is called today for this name (marker file in logs/)."""
+    mark = ROOT / "logs" / f".{name}-{date.today().isoformat()}"
+    if mark.exists():
+        return False
+    for old in (ROOT / "logs").glob(f".{name}-*"):
+        old.unlink()
+    mark.touch()
+    return True
 
 
 def posted_today() -> int:
@@ -95,6 +109,12 @@ def main() -> int:
     need = PER_DAY - posted_today()
     if need <= 0:
         return 0                                     # today's quota is done; stay quiet
+    now = time.localtime()
+    if now.tm_hour < START_HOUR and not a.dry_run:
+        if (now.tm_hour, now.tm_min) >= REMIND_AT and once_today("reminded"):
+            notify("Reels start posting at 6:00 PM. Please keep your laptop open and online for about 1 hour.")
+            log("reminder shown: keep the laptop open from 6:00 PM")
+        return 0                                     # not yet 6 PM
     path, left, total = next_topic()
     if not path:
         log("every topic in the queue is finished; add a new topic to TOPIC_QUEUE")
@@ -108,7 +128,10 @@ def main() -> int:
         log("offline; will try again on the next run")
         return 0
 
-    cmd = [sys.executable, "-u", str(ROOT / "make_surah_reel.py"), "--topic", str(path),
+    if once_today("started"):
+        notify(f"Posting {need} reel(s) now, about 5 min apart. Keep the laptop open until done.")
+    # caffeinate keeps the Mac from idle-sleeping mid-upload (closing the lid still sleeps it)
+    cmd = ["/usr/bin/caffeinate", "-im", sys.executable, "-u", str(ROOT / "make_surah_reel.py"), "--topic", str(path),
            "--only", *batch, "--part-total", str(total), "--post", "--gap-minutes", str(GAP_MINUTES)]
     with LOG.open("a", encoding="utf-8") as f:
         code = subprocess.run(cmd, cwd=ROOT, stdout=f, stderr=subprocess.STDOUT).returncode
