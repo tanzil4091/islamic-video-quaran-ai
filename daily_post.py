@@ -2,6 +2,8 @@
 
     python daily_post.py               # post what is left of today's quota, then exit
     python daily_post.py --dry-run     # show what it would make, post nothing
+    python daily_post.py --extra 30    # post 30 extra reels right now, on top of the usual
+                                       # 10 at 6 PM (the extras do not use up today's quota)
 
 Run by the LaunchAgent com.tanzilansari.dailyreels (see install_daily.sh) at login, every
 30 minutes, and at 5:45 PM / 6:00 PM. Posting starts at START_HOUR (6 PM); at 5:45 PM it
@@ -72,6 +74,15 @@ def posted_today() -> int:
     return n
 
 
+def extra_file():
+    return ROOT / "logs" / f"extra-{date.today().isoformat()}.txt"
+
+
+def extra_today() -> int:
+    f = extra_file()
+    return int(f.read_text().strip() or 0) if f.exists() else 0
+
+
 def online() -> bool:
     import requests
     try:
@@ -97,6 +108,7 @@ def next_topic():
 def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--dry-run", action="store_true")
+    ap.add_argument("--extra", type=int, default=0, help="post this many extra reels now, outside the schedule")
     a = ap.parse_args()
 
     LOG.parent.mkdir(exist_ok=True)
@@ -106,11 +118,17 @@ def main() -> int:
     except BlockingIOError:
         return 0                                     # another run is still working
 
-    need = PER_DAY - posted_today()
+    if a.extra > 0 and not a.dry_run:
+        extra_file().write_text(str(extra_today() + a.extra))
+        log(f"extra run requested: {a.extra} reel(s) now, on top of today's {PER_DAY}")
+    quota = PER_DAY + extra_today()
+    need = quota - posted_today()
+    if a.extra > 0:
+        need = min(need, a.extra)
     if need <= 0:
         return 0                                     # today's quota is done; stay quiet
     now = time.localtime()
-    if now.tm_hour < START_HOUR and not a.dry_run:
+    if now.tm_hour < START_HOUR and not a.dry_run and a.extra <= 0:
         if (now.tm_hour, now.tm_min) >= REMIND_AT and once_today("reminded"):
             notify("Reels start posting at 6:00 PM. Please keep your laptop open and online for about 1 hour.")
             log("reminder shown: keep the laptop open from 6:00 PM")
@@ -135,10 +153,11 @@ def main() -> int:
            "--only", *batch, "--part-total", str(total), "--post", "--gap-minutes", str(GAP_MINUTES)]
     with LOG.open("a", encoding="utf-8") as f:
         code = subprocess.run(cmd, cwd=ROOT, stdout=f, stderr=subprocess.STDOUT).returncode
-    done_now = PER_DAY - need
     total_today = posted_today()
-    log(f"run finished (exit {code}); posted today: {total_today}/{PER_DAY}")
-    if total_today >= PER_DAY and done_now < PER_DAY:
+    log(f"run finished (exit {code}); posted today: {total_today}/{quota}")
+    if a.extra > 0:
+        notify(f"Extra reels done ({total_today} posted today). The usual {PER_DAY} still post at 6 PM.")
+    elif total_today >= quota:
         notify(f"Today's {PER_DAY} reels are posted.")
     return code
 
